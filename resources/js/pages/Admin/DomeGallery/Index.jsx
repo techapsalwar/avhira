@@ -27,9 +27,18 @@ export default function DomeGalleryIndex({ images, carouselSlides, heroMode = 'd
         is_active: true,
     });
 
+    const [notice, setNotice] = useState(null);
+    const [formKey, setFormKey] = useState(0);
+
     const setMode = (mode) => {
+        if (mode === heroMode) {
+            return;
+        }
+
         router.post('/admin/dome-gallery/hero-mode', { hero_mode: mode }, {
             preserveScroll: true,
+            onSuccess: () => setNotice({ type: 'success', text: `Top banner switched to ${mode === 'carousel' ? 'Carousel Banner' : 'DomeGallery'}.` }),
+            onError: () => setNotice({ type: 'error', text: 'Could not switch the top banner mode.' }),
         });
     };
 
@@ -37,26 +46,27 @@ export default function DomeGalleryIndex({ images, carouselSlides, heroMode = 'd
         event.preventDefault();
         const transform = (data) => ({
             ...data,
+            is_active: data.is_active ? 1 : 0,
             display_order: data.display_order === '' ? 0 : Number(data.display_order),
             ...(editingDome ? { _method: 'put' } : {}),
         });
 
-        if (editingDome) {
-            domeForm.transform(transform).post(`/admin/dome-gallery/${editingDome.id}`, {
-                preserveScroll: true,
-                forceFormData: true,
-                onSuccess: () => {
-                    setEditingDome(null);
-                    domeForm.reset();
-                },
-            });
-        } else {
-            domeForm.transform(transform).post('/admin/dome-gallery', {
-                preserveScroll: true,
-                forceFormData: true,
-                onSuccess: () => domeForm.reset(),
-            });
-        }
+        const url = editingDome ? `/admin/dome-gallery/${editingDome.id}` : '/admin/dome-gallery';
+        const wasEditing = Boolean(editingDome);
+
+        setNotice(null);
+        domeForm.transform(transform);
+        domeForm.post(url, {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                setEditingDome(null);
+                domeForm.reset();
+                setFormKey((key) => key + 1);
+                setNotice({ type: 'success', text: wasEditing ? 'Gallery image updated.' : 'Gallery image added.' });
+            },
+            onError: () => setNotice({ type: 'error', text: 'The image could not be saved. Check the highlighted fields.' }),
+        });
     };
 
     const editDome = (image) => {
@@ -77,28 +87,38 @@ export default function DomeGalleryIndex({ images, carouselSlides, heroMode = 'd
 
     const submitCarousel = (event) => {
         event.preventDefault();
-        const transform = (data) => ({
-            ...data,
-            display_order: data.display_order === '' ? 0 : Number(data.display_order),
-            ...(editingCarousel ? { _method: 'put' } : {}),
-        });
+        const transform = (data) => {
+            const payload = {
+                ...data,
+                is_active: data.is_active ? 1 : 0,
+                ...(editingCarousel ? { _method: 'put' } : {}),
+            };
 
-        if (editingCarousel) {
-            carouselForm.transform(transform).post(`/admin/dome-gallery/carousel-slides/${editingCarousel.id}`, {
-                preserveScroll: true,
-                forceFormData: true,
-                onSuccess: () => {
-                    setEditingCarousel(null);
-                    carouselForm.reset();
-                },
-            });
-        } else {
-            carouselForm.transform(transform).post('/admin/dome-gallery/carousel-slides', {
-                preserveScroll: true,
-                forceFormData: true,
-                onSuccess: () => carouselForm.reset(),
-            });
-        }
+            if (data.display_order === '') {
+                delete payload.display_order;
+            }
+
+            return payload;
+        };
+        const finish = () => {
+            setEditingCarousel(null);
+            carouselForm.reset();
+            setFormKey((key) => key + 1);
+            setNotice({ type: 'success', text: editingCarousel ? 'Banner pair updated.' : 'Banner pair added.' });
+        };
+        const options = {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: finish,
+            onError: () => setNotice({ type: 'error', text: 'The banner pair could not be saved. Check the highlighted fields.' }),
+        };
+
+        setNotice(null);
+        const url = editingCarousel
+            ? `/admin/dome-gallery/carousel-slides/${editingCarousel.id}`
+            : '/admin/dome-gallery/carousel-slides';
+        carouselForm.transform(transform);
+        carouselForm.post(url, options);
     };
 
     const editCarousel = (slide) => {
@@ -149,6 +169,12 @@ export default function DomeGalleryIndex({ images, carouselSlides, heroMode = 'd
                     </div>
                 </div>
 
+                {notice && (
+                    <div role="status" className={`rounded-xl px-4 py-3 text-sm font-medium ${notice.type === 'success' ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
+                        {notice.text}
+                    </div>
+                )}
+
                 <div className="rounded-2xl bg-white p-2 shadow-md">
                     <nav className="flex gap-2" aria-label="Top banner sections">
                         <button type="button" onClick={() => setActiveTab('dome')} className={`rounded-lg px-4 py-2 text-sm font-semibold ${activeTab === 'dome' ? 'bg-avhira-bg text-avhira-red' : 'text-gray-600 hover:bg-gray-50'}`}>
@@ -162,7 +188,7 @@ export default function DomeGalleryIndex({ images, carouselSlides, heroMode = 'd
 
                 {activeTab === 'dome' && (
                     <div className="space-y-6">
-                        <form onSubmit={submitDomeImage} className="grid grid-cols-1 gap-4 rounded-2xl bg-white p-6 shadow-md md:grid-cols-2">
+                        <form key={formKey} onSubmit={submitDomeImage} className="grid grid-cols-1 gap-4 rounded-2xl bg-white p-6 shadow-md md:grid-cols-2">
                             <div>
                                 <label htmlFor="dome-image" className="mb-2 block text-sm font-medium text-gray-700">{editingDome ? 'Replacement image' : 'Gallery image'}</label>
                                 <input id="dome-image" type="file" accept="image/jpeg,image/png,image/gif,image/webp" required={!editingDome} onChange={(event) => domeForm.setData('image', event.target.files[0] || null)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
@@ -206,14 +232,16 @@ export default function DomeGalleryIndex({ images, carouselSlides, heroMode = 'd
 
                 {activeTab === 'carousel' && (
                     <div className="space-y-6">
-                        <form onSubmit={submitCarousel} className="grid grid-cols-1 gap-4 rounded-2xl bg-white p-6 shadow-md md:grid-cols-2">
+                        <form key={formKey} onSubmit={submitCarousel} className="grid grid-cols-1 gap-4 rounded-2xl bg-white p-6 shadow-md md:grid-cols-2">
                             <div>
                                 <label htmlFor="desktop-banner" className="mb-2 block text-sm font-medium text-gray-700">{editingCarousel ? 'Replacement desktop image' : 'Desktop image'}</label>
                                 <input id="desktop-banner" type="file" accept="image/jpeg,image/png,image/gif,image/webp" required={!editingCarousel} onChange={(event) => carouselForm.setData('desktop_image', event.target.files[0] || null)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                                {carouselForm.errors.desktop_image && <p className="mt-1 text-sm text-red-600">{carouselForm.errors.desktop_image}</p>}
                             </div>
                             <div>
                                 <label htmlFor="mobile-banner" className="mb-2 block text-sm font-medium text-gray-700">{editingCarousel ? 'Replacement mobile image' : 'Mobile image'}</label>
                                 <input id="mobile-banner" type="file" accept="image/jpeg,image/png,image/gif,image/webp" required={!editingCarousel} onChange={(event) => carouselForm.setData('mobile_image', event.target.files[0] || null)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                                {carouselForm.errors.mobile_image && <p className="mt-1 text-sm text-red-600">{carouselForm.errors.mobile_image}</p>}
                             </div>
                             <div>
                                 <label htmlFor="redirect-url" className="mb-2 block text-sm font-medium text-gray-700">Redirect link</label>
