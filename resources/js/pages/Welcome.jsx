@@ -7,7 +7,7 @@ import DomeGallery from '@/Components/DomeGallery';
 import { useState, useEffect, useMemo } from 'react';
 import { useToast } from '@/Components/GlobalToastProvider';
 
-export default function Welcome({ featuredForHer, featuredForHim, categories, heroImages: galleryImages }) {
+export default function Welcome({ featuredForHer, featuredForHim, categories, heroImages: galleryImages, heroMode = 'dome', carouselSlides = [] }) {
     const [scrollY, setScrollY] = useState(0);
     const { flash } = usePage().props;
     const { showToast } = useToast();
@@ -22,6 +22,7 @@ export default function Welcome({ featuredForHer, featuredForHim, categories, he
 
     // Hero image carousel state
     const [currentImageIndex, setCurrentImageIndex] = useState(0);
+    const [carouselIndex, setCarouselIndex] = useState(0);
     
     // Animated counter states
     const [designs, setDesigns] = useState(0);
@@ -67,6 +68,18 @@ export default function Welcome({ featuredForHer, featuredForHim, categories, he
 
         return () => clearInterval(interval);
     }, []);
+
+    useEffect(() => {
+        if (heroMode !== 'carousel' || carouselSlides.length < 2) {
+            return undefined;
+        }
+
+        const interval = setInterval(() => {
+            setCarouselIndex((prevIndex) => (prevIndex + 1) % carouselSlides.length);
+        }, 5000);
+
+        return () => clearInterval(interval);
+    }, [heroMode, carouselSlides.length]);
 
     // Show success message if redirected after order
     useEffect(() => {
@@ -217,20 +230,75 @@ export default function Welcome({ featuredForHer, featuredForHim, categories, he
             <section className="relative min-h-[580px] sm:min-h-[460px] lg:min-h-[900px] flex items-center overflow-hidden -mt-20 sm:-mt-24 lg:-mt-40" 
                      style={{ backgroundColor: 'rgba(250, 245, 246, 0)' }}>
                 
-                {/* Full-Width DomeGallery Background */}
+                {/* Full-Width Homepage Top Banner */}
                 <div className="absolute inset-0 z-0">
-                    <DomeGallery
-                        images={heroImages}
-                        fit={1}
-                        segments={30}
-                        dragSensitivity={15}
-                        maxVerticalRotationDeg={2}
-                        grayscale={false}
-                        imageBorderRadius="30px"
-                        priorityCount={12}
-                        openedImageWidth="400px"
-                        openedImageHeight="450px"
-                    />
+                    {heroMode === 'carousel' && carouselSlides.length > 0 ? (
+                        <div className="relative h-full w-full overflow-hidden">
+                            {carouselSlides.map((slide, index) => {
+                                const image = (
+                                    <picture className="h-full w-full">
+                                        <source media="(max-width: 767px)" srcSet={slide.mobileImage} />
+                                        <img
+                                            src={slide.desktopImage}
+                                            alt={slide.altText || ''}
+                                            className="h-full w-full object-cover"
+                                            loading={index === 0 ? 'eager' : 'lazy'}
+                                        />
+                                    </picture>
+                                );
+
+                                return (
+                                    <div
+                                        key={slide.id}
+                                        className={`absolute inset-0 transition-opacity duration-700 ${
+                                            index === carouselIndex ? 'opacity-100' : 'pointer-events-none opacity-0'
+                                        }`}
+                                    >
+                                        {slide.redirectUrl ? (
+                                            <a
+                                                href={slide.redirectUrl}
+                                                className="absolute inset-0 block"
+                                                aria-label={slide.altText || 'Open banner link'}
+                                            >
+                                                {image}
+                                            </a>
+                                        ) : (
+                                            <div className="absolute inset-0">{image}</div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+
+                            {carouselSlides.length > 1 && (
+                                <div className="absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 gap-2">
+                                    {carouselSlides.map((slide, index) => (
+                                        <button
+                                            key={slide.id}
+                                            type="button"
+                                            onClick={() => setCarouselIndex(index)}
+                                            className={`h-2.5 rounded-full transition-all ${
+                                                index === carouselIndex ? 'w-8 bg-white' : 'w-2.5 bg-white/60'
+                                            }`}
+                                            aria-label={`Show banner ${index + 1}`}
+                                        />
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    ) : (
+                        <DomeGallery
+                            images={heroImages}
+                            fit={1}
+                            segments={30}
+                            dragSensitivity={15}
+                            maxVerticalRotationDeg={2}
+                            grayscale={false}
+                            imageBorderRadius="30px"
+                            priorityCount={12}
+                            openedImageWidth="400px"
+                            openedImageHeight="450px"
+                        />
+                    )}
                 </div>
 
                 

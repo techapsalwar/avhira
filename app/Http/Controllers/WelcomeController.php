@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\HeroBannerSetting;
+use App\Models\HeroCarouselSlide;
 use App\Models\HeroGalleryImage;
 use App\Models\MainCategory;
 use App\Models\Product;
@@ -61,11 +63,27 @@ class WelcomeController extends Controller
             $galleryImages = collect(range(1, 30))->map(fn ($index) => "/images/hero/{$index}.png");
         }
 
+        $carouselSlides = HeroCarouselSlide::query()
+            ->where('is_active', true)
+            ->orderBy('display_order')
+            ->orderBy('id')
+            ->get()
+            ->map(fn ($slide) => [
+                'id' => $slide->id,
+                'desktopImage' => '/storage/'.str_replace('\\', '', $slide->desktop_image_path),
+                'mobileImage' => '/storage/'.str_replace('\\', '', $slide->mobile_image_path),
+                'redirectUrl' => $slide->redirect_url,
+                'altText' => $slide->alt_text,
+            ])
+            ->values();
+
         return Inertia::render('Welcome', [
             'featuredForHer' => $forHer,
             'featuredForHim' => $forHim,
             'categories' => $mainCategories,
             'heroImages' => $galleryImages,
+            'heroMode' => HeroBannerSetting::getValue('hero_mode', 'dome'),
+            'carouselSlides' => $carouselSlides,
         ]);
     }
 }

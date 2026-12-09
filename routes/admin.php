@@ -60,6 +60,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::post('/dome-gallery', [AdminDomeGalleryController::class, 'store'])->name('admin.dome-gallery.store');
     Route::put('/dome-gallery/{heroGalleryImage}', [AdminDomeGalleryController::class, 'update'])->name('admin.dome-gallery.update');
     Route::delete('/dome-gallery/{heroGalleryImage}', [AdminDomeGalleryController::class, 'destroy'])->name('admin.dome-gallery.destroy');
+    Route::post('/dome-gallery/hero-mode', [AdminDomeGalleryController::class, 'updateHeroMode'])->name('admin.dome-gallery.hero-mode');
+    Route::post('/dome-gallery/carousel-slides', [AdminDomeGalleryController::class, 'storeCarouselSlide'])->name('admin.dome-gallery.carousel.store');
+    Route::put('/dome-gallery/carousel-slides/{heroCarouselSlide}', [AdminDomeGalleryController::class, 'updateCarouselSlide'])->name('admin.dome-gallery.carousel.update');
+    Route::delete('/dome-gallery/carousel-slides/{heroCarouselSlide}', [AdminDomeGalleryController::class, 'destroyCarouselSlide'])->name('admin.dome-gallery.carousel.destroy');
 
     // Maintenance Mode management
     Route::post('/maintenance/toggle', [MaintenanceController::class, 'toggle'])->name('admin.maintenance.toggle');
