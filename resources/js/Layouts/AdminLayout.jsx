@@ -13,6 +13,7 @@ export default function AdminLayout({ title, children }) {
         { name: 'Products', href: '/admin/products', icon: '👕', current: url.startsWith('/admin/products') },
         { name: 'Orders', href: '/admin/orders', icon: '📦', current: url.startsWith('/admin/orders') },
         { name: 'Users', href: '/admin/users', icon: '👥', current: url.startsWith('/admin/users') },
+        { name: 'DomeGallery', href: '/admin/dome-gallery', icon: '🖼️', current: url.startsWith('/admin/dome-gallery') },
     ];
 
     return (

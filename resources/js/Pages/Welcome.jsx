@@ -7,7 +7,7 @@ import DomeGallery from '@/Components/DomeGallery';
 import { useState, useEffect, useMemo } from 'react';
 import { useToast } from '@/Components/GlobalToastProvider';
 
-export default function Welcome({ featuredForHer, featuredForHim, categories }) {
+export default function Welcome({ featuredForHer, featuredForHim, categories, heroImages: galleryImages }) {
     const [scrollY, setScrollY] = useState(0);
     const { flash } = usePage().props;
     const { showToast } = useToast();
@@ -28,41 +28,9 @@ export default function Welcome({ featuredForHer, featuredForHim, categories }) 
     const [prints, setPrints] = useState(0);
     const [years, setYears] = useState(0);
     const [hasAnimated, setHasAnimated] = useState(false);
-    const heroImages = [
-        '/images/hero/1.png',
-        '/images/hero/2.png',
-        '/images/hero/3.png',
-        '/images/hero/4.png',
-        '/images/hero/5.png',
-        '/images/hero/6.png',
-        '/images/hero/7.png',
-        '/images/hero/8.png',
-        '/images/hero/9.png',
-        '/images/hero/10.png',
-        '/images/hero/11.png',
-        '/images/hero/12.png',
-        '/images/hero/13.png',
-        '/images/hero/14.png',
-        '/images/hero/15.png',
-        '/images/hero/16.png',
-        '/images/hero/17.png',
-        '/images/hero/18.png',
-        '/images/hero/19.png',
-        '/images/hero/20.png',
-        '/images/hero/21.png',
-        '/images/hero/22.png',
-        '/images/hero/23.png',
-        '/images/hero/24.png',
-        '/images/hero/25.png',
-        '/images/hero/26.png',
-        '/images/hero/27.png',
-        '/images/hero/28.png',
-        '/images/hero/29.png',
-        '/images/hero/30.png',
-
-
-        
-    ];
+    const heroImages = galleryImages?.length
+        ? galleryImages
+        : Array.from({ length: 30 }, (_, index) => `/images/hero/${index + 1}.png`);
 
     const allSubcategories = useMemo(() => {
         if (!categories) {

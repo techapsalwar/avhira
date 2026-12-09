@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Product;
+use App\Models\HeroGalleryImage;
 use App\Models\MainCategory;
+use App\Models\Product;
 use Inertia\Inertia;
 
 class WelcomeController extends Controller
@@ -22,8 +23,9 @@ class WelcomeController extends Controller
         // Separate featured products by gender (Men/Women categories)
         $forHer = $featuredProducts->filter(function ($product) {
             $categoryName = strtolower($product->subcategory->mainCategory->name ?? '');
-            return str_contains($categoryName, 'women') || 
-                   str_contains($categoryName, 'woman') || 
+
+            return str_contains($categoryName, 'women') ||
+                   str_contains($categoryName, 'woman') ||
                    str_contains($categoryName, 'girl') ||
                    str_contains($categoryName, 'ladies') ||
                    str_contains($categoryName, 'female');
@@ -31,9 +33,10 @@ class WelcomeController extends Controller
 
         $forHim = $featuredProducts->filter(function ($product) {
             $categoryName = strtolower($product->subcategory->mainCategory->name ?? '');
+
             // Check for men/man/boy but NOT women (avoid matching 'men' in 'women')
-            return (str_contains($categoryName, 'men') && !str_contains($categoryName, 'women')) || 
-                   (str_contains($categoryName, 'man') && !str_contains($categoryName, 'woman')) || 
+            return (str_contains($categoryName, 'men') && ! str_contains($categoryName, 'women')) ||
+                   (str_contains($categoryName, 'man') && ! str_contains($categoryName, 'woman')) ||
                    str_contains($categoryName, 'boy') ||
                    str_contains($categoryName, 'gents') ||
                    str_contains($categoryName, 'male');
@@ -44,10 +47,25 @@ class WelcomeController extends Controller
             ->ordered()
             ->get();
 
+        $galleryImages = HeroGalleryImage::query()
+            ->where('is_active', true)
+            ->orderBy('display_order')
+            ->orderBy('id')
+            ->pluck('image_path')
+            ->map(fn ($path) => str_starts_with($path, '/images/')
+                ? $path
+                : '/storage/'.str_replace('\\', '', $path))
+            ->values();
+
+        if ($galleryImages->isEmpty()) {
+            $galleryImages = collect(range(1, 30))->map(fn ($index) => "/images/hero/{$index}.png");
+        }
+
         return Inertia::render('Welcome', [
             'featuredForHer' => $forHer,
             'featuredForHim' => $forHim,
             'categories' => $mainCategories,
+            'heroImages' => $galleryImages,
         ]);
     }
 }
