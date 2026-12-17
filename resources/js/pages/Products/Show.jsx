@@ -28,6 +28,8 @@ export default function Show({ product }) {
 
     const availableSizes = product.available_sizes || [];
     const hasVideo = product.video_url && product.video_url.trim() !== '';
+    const stockQuantity = Number(product.stock_quantity ?? 0);
+    const isOutOfStock = stockQuantity <= 0;
 
     const formatPrice = (price) => {
         return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(price);
@@ -40,6 +42,11 @@ export default function Show({ product }) {
     const displayPrice = hasDiscount ? salePrice : regularPrice;
 
     const handleAddToCart = async () => {
+        if (isOutOfStock) {
+            showToast('This product is out of stock');
+            return;
+        }
+
         if (availableSizes.length > 0 && !selectedSize) {
             showToast('Please select a size');
             return;
@@ -55,7 +62,7 @@ export default function Show({ product }) {
             window.dispatchEvent(new Event('cart-updated'));
             window.dispatchEvent(new Event('open-cart-slider'));
         } catch (err) {
-            showToast('Failed to add to cart');
+            showToast(err?.response?.data?.message || 'Failed to add to cart');
         }
     };
 
@@ -241,8 +248,9 @@ export default function Show({ product }) {
                                 </button>
                                 <span className="text-xl font-semibold w-12 text-center">{quantity}</span>
                                 <button
-                                    onClick={() => setQuantity(quantity + 1)}
-                                    className="w-10 h-10 rounded-lg border-2 border-gray-300 hover:border-avhira-red flex items-center justify-center font-bold text-xl"
+                                    onClick={() => setQuantity(Math.min(quantity + 1, stockQuantity))}
+                                    disabled={isOutOfStock || quantity >= stockQuantity}
+                                    className="w-10 h-10 rounded-lg border-2 border-gray-300 hover:border-avhira-red flex items-center justify-center font-bold text-xl disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     +
                                 </button>
@@ -250,12 +258,12 @@ export default function Show({ product }) {
                         </div>
 
                         {/* Stock Info */}
-                        {product.stock_quantity > 0 && product.stock_quantity <= 10 && (
+                        {stockQuantity > 0 && stockQuantity <= 10 && (
                             <div className="text-sm">
                                 <p className="text-orange-600 font-medium">Hurry up! Few left</p>
                             </div>
                         )}
-                        {product.stock_quantity === 0 && (
+                        {isOutOfStock && (
                             <div className="text-sm">
                                 <p className="text-red-600 font-medium">✗ Out of Stock</p>
                             </div>
@@ -264,7 +272,7 @@ export default function Show({ product }) {
                         {/* Add to Cart Button */}
                         <button
                             onClick={handleAddToCart}
-                            disabled={product.stock_quantity === 0}
+                            disabled={isOutOfStock}
                             className="w-full bg-gradient-to-r from-[#be1e2d] to-[#9a1824] text-white py-4 px-8 rounded-lg font-bold text-lg shadow-lg hover:from-[#9a1824] hover:to-[#be1e2d] focus:outline-none focus:ring-4 focus:ring-[#be1e2d]/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.02]"
                         >
                             <span className="inline-flex items-center justify-center gap-3">

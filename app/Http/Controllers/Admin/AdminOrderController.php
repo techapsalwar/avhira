@@ -89,6 +89,19 @@ class AdminOrderController extends Controller
         return back()->with('success', 'Order status updated successfully.');
     }
 
+    public function updatePaymentStatus(Request $request, Order $order)
+    {
+        $request->validate([
+            'payment_status' => 'required|in:pending,paid,failed',
+        ]);
+
+        $order->update([
+            'payment_status' => $request->payment_status,
+        ]);
+
+        return back()->with('success', 'Payment status updated successfully.');
+    }
+
     public function update(Request $request, Order $order)
     {
         $request->validate([

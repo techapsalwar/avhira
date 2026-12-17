@@ -22,8 +22,37 @@ class CartController extends Controller
             'size' => 'nullable|string',
         ]);
 
+        $product = Product::findOrFail($request->product_id);
+
         $userId = Auth::id();
         $sessionId = $userId ? null : session()->getId();
+
+        $ownerQuery = Cart::where('product_id', $product->id)
+            ->where(function ($query) use ($userId, $sessionId) {
+                if ($userId) {
+                    $query->where('user_id', $userId);
+                } else {
+                    $query->where('session_id', $sessionId);
+                }
+            });
+
+        $stock = (int) $product->stock_quantity;
+        $currentQuantity = (int) (clone $ownerQuery)->sum('quantity');
+        $requestedQuantity = (int) $request->quantity;
+
+        if ($stock <= 0) {
+            return response()->json(['message' => "{$product->name} is out of stock."], 422);
+        }
+
+        if ($currentQuantity + $requestedQuantity > $stock) {
+            $remaining = max(0, $stock - $currentQuantity);
+
+            return response()->json([
+                'message' => $remaining > 0
+                    ? "Only {$remaining} unit(s) of {$product->name} can be added to your cart."
+                    : "You already have the maximum available quantity of {$product->name} in your cart.",
+            ], 422);
+        }
 
         // Check if item already exists in cart
         $existingCart = Cart::where('user_id', $userId)
@@ -71,6 +100,40 @@ class CartController extends Controller
         ]);
 
         $items = $data['items'];
+
+        // Validate stock availability for all incoming items before merging
+        $productIds = collect($items)->pluck('product_id')->unique()->values();
+        $products = Product::whereIn('id', $productIds)->get()->keyBy('id');
+        $existingTotals = Cart::where('user_id', $userId)
+            ->whereIn('product_id', $productIds)
+            ->selectRaw('product_id, SUM(quantity) as total')
+            ->groupBy('product_id')
+            ->pluck('total', 'product_id');
+
+        foreach (collect($items)->groupBy('product_id') as $productId => $rows) {
+            $product = $products->get($productId);
+            if (!$product) {
+                return response()->json(['message' => 'One or more products are no longer available.'], 422);
+            }
+
+            $stock = (int) $product->stock_quantity;
+            $existingQuantity = (int) ($existingTotals[$productId] ?? 0);
+            $incomingQuantity = (int) $rows->sum('quantity');
+
+            if ($stock <= 0) {
+                return response()->json(['message' => "{$product->name} is out of stock."], 422);
+            }
+
+            if ($existingQuantity + $incomingQuantity > $stock) {
+                $remaining = max(0, $stock - $existingQuantity);
+
+                return response()->json([
+                    'message' => $remaining > 0
+                        ? "Only {$remaining} unit(s) of {$product->name} can be added to your cart."
+                        : "You already have the maximum available quantity of {$product->name} in your cart.",
+                ], 422);
+            }
+        }
 
         DB::beginTransaction();
         try {
@@ -172,11 +235,42 @@ class CartController extends Controller
      */
     public function update(Request $request, Cart $cart)
     {
-        $request->validate([
+        $validated = $request->validate([
             'quantity' => 'required|integer|min:1',
         ]);
 
-        $cart->update(['quantity' => $request->quantity]);
+        $product = $cart->product;
+        if (!$product) {
+            return response()->json(['message' => 'This product is no longer available.'], 422);
+        }
+
+        $stock = (int) $product->stock_quantity;
+        if ($stock <= 0) {
+            return response()->json(['message' => "{$product->name} is out of stock."], 422);
+        }
+
+        $otherQuantity = (int) Cart::where('product_id', $cart->product_id)
+            ->where('id', '!=', $cart->id)
+            ->where(function ($query) use ($cart) {
+                if ($cart->user_id) {
+                    $query->where('user_id', $cart->user_id);
+                } else {
+                    $query->where('session_id', $cart->session_id);
+                }
+            })
+            ->sum('quantity');
+
+        if ($otherQuantity + (int) $validated['quantity'] > $stock) {
+            $remaining = max(0, $stock - $otherQuantity);
+
+            return response()->json([
+                'message' => $remaining > 0
+                    ? "Only {$remaining} unit(s) of {$product->name} are available."
+                    : "{$product->name} is out of stock.",
+            ], 422);
+        }
+
+        $cart->update(['quantity' => $validated['quantity']]);
 
         return response()->json(['success' => true]);
     }

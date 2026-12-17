@@ -5,10 +5,21 @@ import MainLayout from '@/Layouts/MainLayout';
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 
-export default function CheckoutIndex({ cartItems, auth, razorpayKey }) {
+export default function CheckoutIndex({
+    cartItems,
+    auth,
+    razorpayKey,
+    paymentMode = 'upi',
+    upiId = '',
+    upiPayeeName = 'Avhira',
+    upiUri = null,
+    upiQrSvg = null,
+}) {
     const [currentStep, setCurrentStep] = useState(auth?.user ? 2 : 1);
     const [loading, setLoading] = useState(false);
     const [errors, setErrors] = useState({});
+    const [upiUtr, setUpiUtr] = useState('');
+    const [copied, setCopied] = useState(false);
     
     const [form, setForm] = useState({
         name: auth?.user?.name || '',
@@ -182,6 +193,38 @@ export default function CheckoutIndex({ cartItems, auth, razorpayKey }) {
         }
     };
 
+    const handleCopyUpiId = async () => {
+        try {
+            await navigator.clipboard.writeText(upiId);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch (error) {
+            console.error('Failed to copy UPI ID:', error);
+        }
+    };
+
+    const handleUpiPaid = () => {
+        if (!validateStep2()) return;
+
+        setLoading(true);
+
+        router.post('/checkout', {
+            ...form,
+            upi_utr: upiUtr || null,
+        }, {
+            onSuccess: () => {
+                setLoading(false);
+            },
+            onError: (errors) => {
+                setErrors(errors);
+                setLoading(false);
+            },
+            onFinish: () => {
+                setLoading(false);
+            },
+        });
+    };
+
     const formatPrice = (price) => {
         return new Intl.NumberFormat('en-IN', {
             style: 'currency',
@@ -202,6 +245,12 @@ export default function CheckoutIndex({ cartItems, auth, razorpayKey }) {
                         <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">Checkout</h1>
                         <p className="text-gray-600">Complete your purchase securely</p>
                     </div>
+
+                    {(errors.error || errors.payment) && (
+                        <div className="max-w-2xl mx-auto mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 text-center">
+                            {errors.error || errors.payment}
+                        </div>
+                    )}
 
                     {/* Progress Steps */}
                     <div className="max-w-2xl mx-auto mb-8">
@@ -537,34 +586,160 @@ export default function CheckoutIndex({ cartItems, auth, razorpayKey }) {
                                             </div>
                                         </div>
 
-                                        <div className="pt-4 border-t border-gray-200">
-                                            <button
-                                                type="button"
-                                                onClick={handlePayment}
-                                                disabled={loading}
-                                                className="w-full py-4 px-6 rounded-full font-bold text-white transition-all transform hover:scale-105 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
-                                                style={{ backgroundColor: '#be1e2d' }}
-                                                onMouseEnter={(e) => !loading && (e.currentTarget.style.backgroundColor = '#9a1824')}
-                                                onMouseLeave={(e) => !loading && (e.currentTarget.style.backgroundColor = '#be1e2d')}
-                                            >
-                                                {loading ? (
-                                                    <>
-                                                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                                                        Processing...
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        Proceed to Payment • {formatPrice(total)}
-                                                        <svg className="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
-                                                        </svg>
-                                                    </>
-                                                )}
-                                            </button>
-                                            <p className="mt-3 text-center text-sm text-gray-500">
-                                                🔒 Secure payment powered by Razorpay
-                                            </p>
-                                        </div>
+                                        {paymentMode === 'razorpay' ? (
+                                            <div className="pt-4 border-t border-gray-200">
+                                                <button
+                                                    type="button"
+                                                    onClick={handlePayment}
+                                                    disabled={loading}
+                                                    className="w-full py-4 px-6 rounded-full font-bold text-white transition-all transform hover:scale-105 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+                                                    style={{ backgroundColor: '#be1e2d' }}
+                                                    onMouseEnter={(e) => !loading && (e.currentTarget.style.backgroundColor = '#9a1824')}
+                                                    onMouseLeave={(e) => !loading && (e.currentTarget.style.backgroundColor = '#be1e2d')}
+                                                >
+                                                    {loading ? (
+                                                        <>
+                                                            <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
+                                                            Processing...
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            Proceed to Payment • {formatPrice(total)}
+                                                            <svg className="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
+                                                            </svg>
+                                                        </>
+                                                    )}
+                                                </button>
+                                                <p className="mt-3 text-center text-sm text-gray-500">
+                                                    🔒 Secure payment powered by Razorpay
+                                                </p>
+                                            </div>
+                                        ) : (
+                                            <div className="pt-4 border-t border-gray-200">
+                                                <div className="rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 p-5 sm:p-6">
+                                                    <h3 className="text-xl font-bold text-gray-900 text-center mb-1">
+                                                        Pay via UPI
+                                                    </h3>
+
+                                                    {upiQrSvg ? (
+                                                        <>
+                                                            <p className="text-center text-sm text-gray-600 mb-5">
+                                                                Scan the QR code with any UPI app or pay to the UPI ID below.
+                                                            </p>
+
+                                                            <div className="flex flex-col sm:flex-row items-center gap-6 mb-5">
+                                                                <div className="bg-white p-3 rounded-xl shadow-sm border border-gray-200 shrink-0">
+                                                                    <div
+                                                                        className="w-48 h-48 sm:w-56 sm:h-56 [&>svg]:w-full [&>svg]:h-full"
+                                                                        dangerouslySetInnerHTML={{ __html: upiQrSvg }}
+                                                                    />
+                                                                </div>
+
+                                                                <div className="flex-1 w-full space-y-4 text-center sm:text-left">
+                                                                    <div>
+                                                                        <p className="text-sm text-gray-500">Amount to pay</p>
+                                                                        <p className="text-3xl font-bold" style={{ color: '#be1e2d' }}>
+                                                                            {formatPrice(total)}
+                                                                        </p>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <p className="text-sm text-gray-500 mb-1">
+                                                                            UPI ID{upiPayeeName ? ` (${upiPayeeName})` : ''}
+                                                                        </p>
+                                                                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                                                                            <span className="font-mono font-semibold text-gray-900 bg-white border border-gray-200 rounded-lg px-3 py-2 break-all">
+                                                                                {upiId}
+                                                                            </span>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={handleCopyUpiId}
+                                                                                className="px-3 py-2 rounded-lg text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-100 transition-colors"
+                                                                            >
+                                                                                {copied ? 'Copied!' : 'Copy'}
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    {upiUri && (
+                                                                        <a
+                                                                            href={upiUri}
+                                                                            className="sm:hidden inline-flex items-center justify-center w-full py-3 px-4 rounded-full font-semibold text-white shadow-md"
+                                                                            style={{ backgroundColor: '#be1e2d' }}
+                                                                        >
+                                                                            Open UPI App to Pay
+                                                                        </a>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+
+                                                            <div className="mb-5">
+                                                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                                    UPI Transaction ID / UTR{' '}
+                                                                    <span className="text-gray-400 font-normal">(optional)</span>
+                                                                </label>
+                                                                <input
+                                                                    type="text"
+                                                                    value={upiUtr}
+                                                                    onChange={(e) => {
+                                                                        setUpiUtr(e.target.value);
+                                                                        if (errors.upi_utr) {
+                                                                            setErrors(prev => {
+                                                                                const newErrors = { ...prev };
+                                                                                delete newErrors.upi_utr;
+                                                                                return newErrors;
+                                                                            });
+                                                                        }
+                                                                    }}
+                                                                    maxLength={100}
+                                                                    className={`w-full px-4 py-3 rounded-lg border-2 bg-white transition-colors focus:outline-none focus:ring-2 focus:ring-avhira-red/20 ${
+                                                                        errors.upi_utr
+                                                                            ? 'border-red-500'
+                                                                            : 'border-gray-300 focus:border-avhira-red'
+                                                                    }`}
+                                                                    placeholder="e.g. 405123456789"
+                                                                />
+                                                                {errors.upi_utr && (
+                                                                    <p className="mt-1 text-sm text-red-500">{errors.upi_utr}</p>
+                                                                )}
+                                                                <p className="mt-2 text-xs text-gray-500">
+                                                                    Helps us verify your payment faster.
+                                                                </p>
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <p className="text-center text-sm text-red-600 py-4">
+                                                            UPI payment is temporarily unavailable. Please contact support.
+                                                        </p>
+                                                    )}
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleUpiPaid}
+                                                        disabled={loading || !upiQrSvg}
+                                                        className="w-full py-4 px-6 rounded-full font-bold text-white transition-all transform hover:scale-105 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center"
+                                                        style={{ backgroundColor: '#be1e2d' }}
+                                                        onMouseEnter={(e) => !loading && (e.currentTarget.style.backgroundColor = '#9a1824')}
+                                                        onMouseLeave={(e) => !loading && (e.currentTarget.style.backgroundColor = '#be1e2d')}
+                                                    >
+                                                        {loading ? (
+                                                            <>
+                                                                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
+                                                                Placing Order...
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                I've Paid — Place Order • {formatPrice(total)}
+                                                            </>
+                                                        )}
+                                                    </button>
+                                                    <p className="mt-3 text-center text-sm text-gray-500">
+                                                        🔒 Your payment will be verified before dispatch
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>
@@ -644,7 +819,7 @@ export default function CheckoutIndex({ cartItems, auth, razorpayKey }) {
                                         <svg className="w-5 h-5 text-green-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
                                         </svg>
-                                        All cards accepted
+                                        {paymentMode === 'upi' ? 'UPI accepted' : 'All cards accepted'}
                                     </div>
                                     <div className="flex items-center text-sm text-gray-600">
                                         <svg className="w-5 h-5 text-green-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">

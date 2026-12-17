@@ -11,6 +11,43 @@ export default function ShowOrder({ order }) {
         notes: order.notes || '',
     });
 
+    const {
+        data: paymentData,
+        setData: setPaymentData,
+        patch: patchPayment,
+        processing: paymentProcessing,
+    } = useForm({
+        payment_status: order.payment_status || 'pending',
+    });
+
+    const paymentStatusOptions = [
+        { value: 'pending', label: 'Pending' },
+        { value: 'paid', label: 'Paid' },
+        { value: 'failed', label: 'Failed' },
+    ];
+
+    const handlePaymentStatusUpdate = () => {
+        patchPayment(`/admin/orders/${order.id}/payment-status`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                toast.success('Payment status updated successfully', {
+                    style: {
+                        background: '#be1e2d',
+                        color: '#faf5f6',
+                    },
+                });
+            },
+            onError: () => {
+                toast.error('Failed to update payment status', {
+                    style: {
+                        background: '#dc2626',
+                        color: '#ffffff',
+                    },
+                });
+            },
+        });
+    };
+
     const statusOptions = [
         { value: 'pending', label: 'Pending', color: 'yellow' },
         { value: 'processing', label: 'Processing', color: 'blue' },
@@ -281,6 +318,35 @@ export default function ShowOrder({ order }) {
                                     }`}>
                                         {order.payment_status?.toUpperCase() || 'N/A'}
                                     </span>
+                                </div>
+
+                                <div className="pt-3 border-t border-gray-200 space-y-3">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                                            Update Payment Status
+                                        </label>
+                                        <select
+                                            value={paymentData.payment_status}
+                                            onChange={(e) => setPaymentData('payment_status', e.target.value)}
+                                            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-avhira-red focus:border-transparent"
+                                        >
+                                            {paymentStatusOptions.map(option => (
+                                                <option key={option.value} value={option.value}>
+                                                    {option.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <button
+                                        onClick={handlePaymentStatusUpdate}
+                                        disabled={paymentProcessing || paymentData.payment_status === (order.payment_status || 'pending')}
+                                        className="w-full px-4 py-3 rounded-lg font-semibold shadow-md transition-all disabled:opacity-50"
+                                        style={{ backgroundColor: '#be1e2d', color: '#faf5f6' }}
+                                        onMouseEnter={(e) => !paymentProcessing && (e.currentTarget.style.backgroundColor = '#9a1824')}
+                                        onMouseLeave={(e) => !paymentProcessing && (e.currentTarget.style.backgroundColor = '#be1e2d')}
+                                    >
+                                        {paymentProcessing ? 'Updating...' : 'Update Payment Status'}
+                                    </button>
                                 </div>
                             </div>
                         </div>

@@ -1,6 +1,6 @@
 // File: resources/js/Pages/Cart/Index.jsx
 
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useToast } from '@/Components/GlobalToastProvider';
 import { useState } from 'react';
@@ -14,6 +14,7 @@ const formatPrice = (price) => {
 
 export default function CartIndex({ cartItems }) {
     const { showToast } = useToast();
+    const { flash } = usePage().props;
     const [loading, setLoading] = useState({});
 
     const updateQuantity = async (cartId, newQuantity) => {
@@ -25,7 +26,7 @@ export default function CartIndex({ cartItems }) {
             router.reload();
             showToast('Cart updated');
         } catch (err) {
-            showToast('Failed to update cart');
+            showToast(err?.response?.data?.message || 'Failed to update cart');
         } finally {
             setLoading(prev => ({ ...prev, [cartId]: false }));
         }
@@ -64,6 +65,11 @@ export default function CartIndex({ cartItems }) {
     const shipping = discountedSubtotal > 0 ? 0 : 0; // keep same shipping logic for now
     const total = discountedSubtotal + shipping;
 
+    const hasUnavailableItems = cartItems.some((item) => {
+        const stock = Number(item.product?.stock_quantity ?? 0);
+        return stock <= 0 || item.quantity > stock;
+    });
+
     return (
         <MainLayout>
             <Head title="Shopping Cart - Avhira" />
@@ -71,6 +77,17 @@ export default function CartIndex({ cartItems }) {
             <div className="bg-avhira-bg min-h-screen py-12">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <h1 className="text-3xl font-bold text-gray-900 mb-8">Shopping Cart</h1>
+
+                    {flash?.error && (
+                        <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                            {flash.error}
+                        </div>
+                    )}
+                    {flash?.success && (
+                        <div className="mb-6 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+                            {flash.success}
+                        </div>
+                    )}
 
                     {cartItems.length === 0 ? (
                         <div className="bg-white rounded-2xl shadow-lg p-12 text-center">
@@ -107,6 +124,9 @@ export default function CartIndex({ cartItems }) {
                                     }
 
                                     const price = product.sale_price || product.price;
+                                    const stock = Number(product.stock_quantity ?? 0);
+                                    const isOutOfStock = stock <= 0;
+                                    const exceedsStock = !isOutOfStock && item.quantity > stock;
 
                                     return (
                                         <div key={item.id} className="bg-white rounded-2xl shadow-md p-6 flex gap-6">
@@ -134,6 +154,12 @@ export default function CartIndex({ cartItems }) {
                                                             Size: <span className="font-medium">{item.size}</span>
                                                         </p>
                                                     )}
+
+                                                    {isOutOfStock ? (
+                                                        <p className="text-sm font-semibold text-red-600 mt-1">Out of Stock</p>
+                                                    ) : exceedsStock ? (
+                                                        <p className="text-sm font-semibold text-red-600 mt-1">Only {stock} left in stock</p>
+                                                    ) : null}
 
                                                     <div className="mt-2 flex items-center gap-3">
                                                         {(() => {
@@ -181,7 +207,7 @@ export default function CartIndex({ cartItems }) {
                                                         </span>
                                                         <button
                                                             onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                                                            disabled={loading[item.id]}
+                                                            disabled={loading[item.id] || isOutOfStock || item.quantity >= stock}
                                                             className="px-3 py-1.5 text-gray-600 hover:text-avhira-red hover:bg-avhira-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                                         >
                                                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -233,14 +259,26 @@ export default function CartIndex({ cartItems }) {
                                         </div>
                                     </div>
 
+                                    {hasUnavailableItems && (
+                                        <p className="mb-3 text-sm text-red-600">
+                                            Remove out-of-stock items or reduce quantities to proceed to checkout.
+                                        </p>
+                                    )}
+
                                     <button
                                         type="button"
-                                        className="block w-full text-center py-3 px-4 rounded-lg font-semibold shadow-lg transition-all mb-3"
+                                        disabled={hasUnavailableItems}
+                                        className="block w-full text-center py-3 px-4 rounded-lg font-semibold shadow-lg transition-all mb-3 disabled:opacity-50 disabled:cursor-not-allowed"
                                         style={{ backgroundColor: '#be1e2d', color: '#faf5f6' }}
-                                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#9a1824'}
-                                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#be1e2d'}
+                                        onMouseEnter={(e) => !hasUnavailableItems && (e.currentTarget.style.backgroundColor = '#9a1824')}
+                                        onMouseLeave={(e) => !hasUnavailableItems && (e.currentTarget.style.backgroundColor = '#be1e2d')}
                                         onClick={(e) => {
                                             e.preventDefault();
+                                            if (hasUnavailableItems) {
+                                                showToast('Remove out-of-stock items to proceed');
+                                                return;
+                                            }
+
                                             // If user is authenticated, go directly to checkout
                                             try {
                                                 const auth = window.page?.props?.auth;

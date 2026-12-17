@@ -96,8 +96,20 @@ export default function CheckoutSuccess({ order }) {
                                 <span style={{ color: '#be1e2d' }}>{formatPrice(order.total_amount)}</span>
                             </div>
                             <p className="text-sm text-gray-500">
-                                Payment Status: <span className="text-green-600 font-medium">Completed</span>
+                                Payment Status:{' '}
+                                {order.payment_status === 'paid' ? (
+                                    <span className="text-green-600 font-medium">Completed</span>
+                                ) : order.payment_status === 'failed' ? (
+                                    <span className="text-red-600 font-medium">Failed</span>
+                                ) : (
+                                    <span className="text-yellow-600 font-medium">Pending Verification</span>
+                                )}
                             </p>
+                            {order.payment_status !== 'paid' && order.payment_status !== 'failed' && (
+                                <p className="text-sm text-gray-500">
+                                    We'll verify your UPI payment and confirm your order shortly.
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -147,11 +159,11 @@ export default function CheckoutSuccess({ order }) {
                             Continue Shopping
                         </Link>
                         <Link
-                            href={`/orders/${order.id}`}
+                            href="/"
                             className="flex-1 text-center py-4 px-6 rounded-full font-bold border-2 transition-all hover:bg-gray-50"
                             style={{ borderColor: '#be1e2d', color: '#be1e2d' }}
                         >
-                            View Order Details
+                            Back to Home
                         </Link>
                     </div>
                 </div>

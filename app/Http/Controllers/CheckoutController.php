@@ -7,6 +7,12 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\User;
 use App\Mail\OrderConfirmation;
+use BaconQrCode\Renderer\Color\Rgb;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\Fill;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +23,91 @@ use Inertia\Inertia;
 
 class CheckoutController extends Controller
 {
+    /**
+     * Resolve the active payment mode ('upi' or 'razorpay')
+     */
+    private function paymentMode(): string
+    {
+        return config('services.payment.mode', 'upi') === 'razorpay' ? 'razorpay' : 'upi';
+    }
+
+    /**
+     * Build a UPI payment intent URI
+     */
+    private function buildUpiUri(string $upiId, string $payeeName, float $amount, string $note = ''): string
+    {
+        $params = [
+            'pa' => $upiId,
+            'pn' => $payeeName,
+            'am' => number_format($amount, 2, '.', ''),
+            'cu' => 'INR',
+        ];
+
+        if ($note !== '') {
+            $params['tn'] = $note;
+        }
+
+        return 'upi://pay?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+    }
+
+    /**
+     * Generate a QR code SVG for the given content
+     */
+    private function generateQrSvg(string $content): string
+    {
+        $writer = new Writer(
+            new ImageRenderer(
+                new RendererStyle(320, 2, null, null, Fill::uniformColor(new Rgb(255, 255, 255), new Rgb(0, 0, 0))),
+                new SvgImageBackEnd
+            )
+        );
+
+        $svg = $writer->writeString($content);
+
+        return trim(substr($svg, strpos($svg, "\n") + 1));
+    }
+
+    /**
+     * Return a human readable stock error message if any cart item is unavailable.
+     */
+    private function cartStockError($cartItems): ?string
+    {
+        $quantities = [];
+
+        foreach ($cartItems as $item) {
+            $product = is_array($item) ? ($item['product'] ?? null) : ($item->product ?? null);
+            $quantity = (int) (is_array($item) ? ($item['quantity'] ?? 0) : ($item->quantity ?? 0));
+
+            if (!$product) {
+                return 'One or more items in your cart are no longer available. Please remove them to continue.';
+            }
+
+            if (!isset($quantities[$product->id])) {
+                $quantities[$product->id] = [
+                    'product' => $product,
+                    'quantity' => 0,
+                ];
+            }
+
+            $quantities[$product->id]['quantity'] += $quantity;
+        }
+
+        foreach ($quantities as $entry) {
+            $product = $entry['product'];
+            $stock = (int) $product->stock_quantity;
+
+            if ($stock <= 0) {
+                return "{$product->name} is out of stock. Please remove it from your cart to continue.";
+            }
+
+            if ($entry['quantity'] > $stock) {
+                return "Only {$stock} unit(s) of {$product->name} are available. Please update your cart.";
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Show the checkout page
      */
@@ -52,9 +143,36 @@ class CheckoutController extends Controller
             return redirect()->route('cart.index')->with('error', 'Your cart is empty');
         }
 
+        // Redirect if any cart item is out of stock or exceeds available stock
+        if ($stockError = $this->cartStockError($cartItems)) {
+            return redirect()->route('cart.index')->with('error', $stockError);
+        }
+
+        // Calculate total server-side so the QR amount always matches the order total
+        $total = $cartItems->sum(function ($item) {
+            $price = $item['product']->sale_price ?? $item['product']->price;
+            return $price * $item['quantity'];
+        });
+
+        $paymentMode = $this->paymentMode();
+        $upiId = config('services.payment.upi.id');
+        $upiPayeeName = config('services.payment.upi.payee_name', 'Avhira');
+        $upiUri = null;
+        $upiQrSvg = null;
+
+        if ($paymentMode === 'upi' && !empty($upiId)) {
+            $upiUri = $this->buildUpiUri($upiId, $upiPayeeName, (float) $total, 'Avhira Order');
+            $upiQrSvg = $this->generateQrSvg($upiUri);
+        }
+
         return Inertia::render('Checkout/Index', [
             'cartItems' => $cartItems,
-            'razorpayKey' => config('services.razorpay.key'),
+            'razorpayKey' => $paymentMode === 'razorpay' ? config('services.razorpay.key') : null,
+            'paymentMode' => $paymentMode,
+            'upiId' => $upiId,
+            'upiPayeeName' => $upiPayeeName,
+            'upiUri' => $upiUri,
+            'upiQrSvg' => $upiQrSvg,
         ]);
     }
 
@@ -63,8 +181,10 @@ class CheckoutController extends Controller
      */
     public function store(Request $request)
     {
+        $paymentMode = $this->paymentMode();
+
         // Validate the request
-        $validated = $request->validate([
+        $rules = [
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
             'phone' => 'required|string|max:15',
@@ -74,19 +194,46 @@ class CheckoutController extends Controller
             'pincode' => 'required|string|max:10',
             'country' => 'required|string|max:100',
             'password' => 'nullable|string|min:8',
-            'razorpay_payment_id' => 'required|string',
-            'razorpay_order_id' => 'required|string',
-            'razorpay_signature' => 'required|string',
-        ]);
+        ];
 
-        // Verify Razorpay signature
-        $signature = hash_hmac('sha256', 
-            $validated['razorpay_order_id'] . '|' . $validated['razorpay_payment_id'], 
-            config('services.razorpay.secret')
-        );
+        if ($paymentMode === 'razorpay') {
+            $rules['razorpay_payment_id'] = 'required|string';
+            $rules['razorpay_order_id'] = 'required|string';
+            $rules['razorpay_signature'] = 'required|string';
+        } else {
+            $rules['upi_utr'] = 'nullable|string|max:100';
+        }
 
-        if ($signature !== $validated['razorpay_signature']) {
-            return back()->withErrors(['payment' => 'Payment verification failed. Please try again.']);
+        $validated = $request->validate($rules);
+
+        // Verify Razorpay signature (gateway mode only)
+        if ($paymentMode === 'razorpay') {
+            $signature = hash_hmac('sha256',
+                $validated['razorpay_order_id'] . '|' . $validated['razorpay_payment_id'],
+                config('services.razorpay.secret')
+            );
+
+            if ($signature !== $validated['razorpay_signature']) {
+                return back()->withErrors(['payment' => 'Payment verification failed. Please try again.']);
+            }
+        }
+
+        // Validate stock availability before creating or updating any records
+        $previewCartItems = auth()->check()
+            ? Cart::with('product')->where('user_id', auth()->id())->get()
+            : collect(session('cart', []))->map(function ($item) {
+                return (object) [
+                    'product' => \App\Models\Product::find($item['product_id'] ?? null),
+                    'quantity' => $item['quantity'] ?? 0,
+                ];
+            })->filter(fn ($item) => $item->product !== null);
+
+        if ($previewCartItems->isEmpty()) {
+            return back()->withErrors(['error' => 'Your cart is empty.']);
+        }
+
+        if ($stockError = $this->cartStockError($previewCartItems)) {
+            return back()->withErrors(['error' => $stockError]);
         }
 
         DB::beginTransaction();
@@ -94,11 +241,11 @@ class CheckoutController extends Controller
         try {
             // Handle user creation/login for guests
             $user = auth()->user();
-            
+
             if (!$user) {
                 // Check if user exists with this email
                 $user = User::where('email', $validated['email'])->first();
-                
+
                 if ($user) {
                     // User exists, log them in
                     auth()->login($user);
@@ -107,7 +254,7 @@ class CheckoutController extends Controller
                     if (!$validated['password']) {
                         return back()->withErrors(['password' => 'Password is required for new accounts']);
                     }
-                    
+
                     $user = User::create([
                         'name' => $validated['name'],
                         'email' => $validated['email'],
@@ -119,7 +266,7 @@ class CheckoutController extends Controller
                         'pincode' => $validated['pincode'],
                         'country' => $validated['country'],
                     ]);
-                    
+
                     auth()->login($user);
                 }
             }
@@ -135,7 +282,7 @@ class CheckoutController extends Controller
                 'pincode' => $validated['pincode'],
                 'country' => $validated['country'],
             ]);
-            
+
             $user->update([
                 'phone' => $validated['phone'],
                 'address' => $validated['address'],
@@ -144,7 +291,7 @@ class CheckoutController extends Controller
                 'pincode' => $validated['pincode'],
                 'country' => $validated['country'],
             ]);
-            
+
             \Log::info('User updated successfully', ['user_id' => $user->id]);
 
             // Get cart items
@@ -166,14 +313,20 @@ class CheckoutController extends Controller
                 throw new \Exception('Cart is empty');
             }
 
+            // Re-check stock inside the transaction to guard against race conditions
+            if ($stockError = $this->cartStockError($cartItems)) {
+                DB::rollBack();
+                return back()->withErrors(['error' => $stockError]);
+            }
+
             // Calculate total
             $total = $cartItems->sum(function ($item) {
                 $price = $item->product->sale_price ?? $item->product->price;
                 return $price * $item->quantity;
             });
 
-            // Create order
-            $order = Order::create([
+            // Prepare order payload (payment fields depend on active mode)
+            $orderData = [
                 'user_id' => $user->id,
                 'order_number' => 'ORD-' . strtoupper(Str::random(10)),
                 'total_amount' => $total,
@@ -183,8 +336,24 @@ class CheckoutController extends Controller
                 'shipping_state' => $validated['state'],
                 'shipping_pincode' => $validated['pincode'],
                 'phone' => $validated['phone'],
-                'notes' => 'Payment ID: ' . $validated['razorpay_payment_id'],
-            ]);
+            ];
+
+            if ($paymentMode === 'razorpay') {
+                $orderData['payment_method'] = 'razorpay';
+                $orderData['payment_status'] = 'paid';
+                $orderData['notes'] = 'Payment ID: ' . $validated['razorpay_payment_id'];
+            } else {
+                $notes = 'Paid via UPI (awaiting verification)';
+                if (!empty($validated['upi_utr'])) {
+                    $notes .= ' | UTR: ' . $validated['upi_utr'];
+                }
+                $orderData['payment_method'] = 'upi';
+                $orderData['payment_status'] = 'pending';
+                $orderData['notes'] = $notes;
+            }
+
+            // Create order
+            $order = Order::create($orderData);
 
             // Create order items
             foreach ($cartItems as $item) {
@@ -212,9 +381,13 @@ class CheckoutController extends Controller
                 \Log::error('Failed to send order confirmation email: ' . $e->getMessage());
             }
 
-            // Redirect to homepage with success message
-            return redirect()->route('home')
-                ->with('success', 'Order placed successfully! Check your email for order confirmation.');
+            $successMessage = $paymentMode === 'razorpay'
+                ? 'Order placed successfully! Check your email for order confirmation.'
+                : 'Order placed successfully! We will verify your UPI payment shortly. Check your email for order confirmation.';
+
+            // Redirect to the order confirmation page
+            return redirect()->route('order.success', $order->id)
+                ->with('success', $successMessage);
 
         } catch (\Exception $e) {
             DB::rollBack();

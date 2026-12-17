@@ -46,7 +46,7 @@ export default function CartSlider({ isOpen, onClose }) {
             window.dispatchEvent(new Event('cart-updated'));
             showToast('Cart updated');
         } catch (err) {
-            showToast('Failed to update cart');
+            showToast(err?.response?.data?.message || 'Failed to update cart');
         } finally {
             setLoading(prev => ({ ...prev, [cartId]: false }));
         }
@@ -84,6 +84,11 @@ export default function CartSlider({ isOpen, onClose }) {
 
     const shipping = discountedSubtotal > 0 ? 0 : 0; // keep same shipping logic for now
     const total = discountedSubtotal + shipping;
+
+    const hasUnavailableItems = cartItems.some((item) => {
+        const stock = Number(item.product?.stock_quantity ?? 0);
+        return stock <= 0 || item.quantity > stock;
+    });
 
     return (
         <>
@@ -189,6 +194,9 @@ export default function CartSlider({ isOpen, onClose }) {
                                     }
 
                                     const price = product.sale_price || product.price;
+                                    const stock = Number(product.stock_quantity ?? 0);
+                                    const isOutOfStock = stock <= 0;
+                                    const exceedsStock = !isOutOfStock && item.quantity > stock;
 
                                     return (
                                         <div key={item.id} className="flex gap-3 md:gap-4 p-3 md:p-4 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors relative">
@@ -220,6 +228,12 @@ export default function CartSlider({ isOpen, onClose }) {
                                                         Size: <span className="font-medium">{item.size}</span>
                                                     </p>
                                                 )}
+
+                                                {isOutOfStock ? (
+                                                    <p className="text-xs font-semibold text-red-600 mt-0.5">Out of Stock</p>
+                                                ) : exceedsStock ? (
+                                                    <p className="text-xs font-semibold text-red-600 mt-0.5">Only {stock} left in stock</p>
+                                                ) : null}
 
                                                         <div className="mt-1.5 md:mt-2">
                                                             <div className="flex items-center gap-1.5 md:gap-2">
@@ -270,7 +284,7 @@ export default function CartSlider({ isOpen, onClose }) {
                                                     </span>
                                                     <button
                                                         onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                                                        disabled={loading[item.id]}
+                                                        disabled={loading[item.id] || isOutOfStock || item.quantity >= stock}
                                                         className="w-6 h-6 md:w-7 md:h-7 rounded-lg border border-gray-300 flex items-center justify-center text-gray-600 hover:bg-white hover:border-avhira-red disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                                     >
                                                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -321,18 +335,35 @@ export default function CartSlider({ isOpen, onClose }) {
                                 </div>
                             </div>
 
+                            {hasUnavailableItems && (
+                                <p className="mb-2 text-xs text-red-600">
+                                    Remove out-of-stock items or reduce quantities to checkout.
+                                </p>
+                            )}
+
                             {/* Action Buttons */}
                             <div className="flex gap-2">
-                                <Link
-                                    href="/checkout"
-                                    onClick={onClose}
-                                    className="flex-1 text-center px-4 md:px-6 py-3.5 md:py-4 rounded-full text-sm md:text-base font-bold text-white transition-all transform hover:scale-105 shadow-lg"
-                                    style={{ backgroundColor: '#be1e2d' }}
-                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#9a1824'}
-                                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#be1e2d'}
-                                >
-                                    Checkout
-                                </Link>
+                                {hasUnavailableItems ? (
+                                    <button
+                                        type="button"
+                                        disabled
+                                        className="flex-1 text-center px-4 md:px-6 py-3.5 md:py-4 rounded-full text-sm md:text-base font-bold text-white shadow-lg opacity-50 cursor-not-allowed"
+                                        style={{ backgroundColor: '#be1e2d' }}
+                                    >
+                                        Checkout
+                                    </button>
+                                ) : (
+                                    <Link
+                                        href="/checkout"
+                                        onClick={onClose}
+                                        className="flex-1 text-center px-4 md:px-6 py-3.5 md:py-4 rounded-full text-sm md:text-base font-bold text-white transition-all transform hover:scale-105 shadow-lg"
+                                        style={{ backgroundColor: '#be1e2d' }}
+                                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#9a1824'}
+                                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#be1e2d'}
+                                    >
+                                        Checkout
+                                    </Link>
+                                )}
                                 <Link
                                     href="/cart"
                                     onClick={onClose}

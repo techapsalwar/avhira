@@ -40,4 +40,14 @@ return [
         'secret' => env('RAZORPAY_SECRET'),
     ],
 
+    'payment' => [
+        // 'upi' for the manual UPI QR flow, 'razorpay' to restore the gateway
+        'mode' => env('PAYMENT_MODE', 'upi'),
+
+        'upi' => [
+            'id' => env('UPI_ID', ''),
+            'payee_name' => env('UPI_PAYEE_NAME', 'Avhira'),
+        ],
+    ],
+
 ];

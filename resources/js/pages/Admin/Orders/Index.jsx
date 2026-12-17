@@ -190,6 +190,19 @@ export default function OrdersIndex({ orders, filters }) {
                                                         </option>
                                                     ))}
                                                 </select>
+                                                {order.payment_status && (
+                                                    <div className="mt-2">
+                                                        <span className={`inline-block px-2 py-1 rounded-full text-xs font-semibold ${
+                                                            order.payment_status === 'paid'
+                                                                ? 'bg-green-100 text-green-800'
+                                                                : order.payment_status === 'pending'
+                                                                    ? 'bg-yellow-100 text-yellow-800'
+                                                                    : 'bg-red-100 text-red-800'
+                                                        }`}>
+                                                            Payment: {order.payment_status.toUpperCase()}
+                                                        </span>
+                                                    </div>
+                                                )}
                                             </td>
                                             <td className="px-6 py-4 text-sm text-gray-600">
                                                 {new Date(order.created_at).toLocaleDateString()}
