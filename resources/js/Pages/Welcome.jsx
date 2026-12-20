@@ -570,61 +570,63 @@ export default function Welcome({ featuredForHer, featuredForHim, categories, he
 
                             <div
                                 id="scroll-container-subcategories"
-                                className="flex gap-2 sm:gap-4 overflow-x-auto scrollbar-hide scroll-smooth pb-3 sm:pb-4"
+                                className="overflow-x-auto scrollbar-hide scroll-smooth pb-3 sm:pb-4"
                                 onScroll={handleScrollSubcategories}
                                 style={{
                                     scrollSnapType: 'x mandatory',
                                     WebkitOverflowScrolling: 'touch',
                                 }}
                             >
-                                {allSubcategories.map((subcategory, index) => (
-                                    <Link
-                                        key={subcategory.id}
-                                        href={`/categories/${subcategory.mainCategory.slug}/${subcategory.slug}`}
-                                        className="group flex-shrink-0 w-[88px] sm:w-[200px] flex flex-col items-center text-center animate-fade-in"
-                                        style={{
-                                            animationDelay: `${index * 0.05}s`,
-                                            scrollSnapAlign: 'center',
-                                        }}
-                                    >
-                                        {/* Round Image Container */}
-                                        <div className="relative w-full aspect-square rounded-full overflow-hidden shadow-lg hover:shadow-2xl transition-all duration-500 transform hover:scale-110 mb-3 sm:mb-4">
-                                            {subcategory.image ? (
-                                                <img
-                                                    src={`/storage/${subcategory.image}`}
-                                                    alt={subcategory.name}
-                                                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                                                    loading="lazy"
-                                                />
-                                            ) : (
-                                                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#be1e2d] to-[#9a1824]">
-                                                    <span className="text-white text-2xl sm:text-4xl md:text-6xl font-bold opacity-80">
-                                                        {subcategory.name?.charAt(0) ?? '?'}
-                                                    </span>
-                                                </div>
-                                            )}
+                                <div className="flex w-max min-w-full justify-center gap-2 sm:gap-4">
+                                    {allSubcategories.map((subcategory, index) => (
+                                        <Link
+                                            key={subcategory.id}
+                                            href={`/categories/${subcategory.mainCategory.slug}/${subcategory.slug}`}
+                                            className="group flex-shrink-0 w-[88px] sm:w-[200px] flex flex-col items-center text-center animate-fade-in"
+                                            style={{
+                                                animationDelay: `${index * 0.05}s`,
+                                                scrollSnapAlign: 'center',
+                                            }}
+                                        >
+                                            {/* Round Image Container */}
+                                            <div className="relative w-full aspect-square rounded-full overflow-hidden shadow-lg hover:shadow-2xl transition-all duration-500 transform hover:scale-110 mb-3 sm:mb-4">
+                                                {subcategory.image ? (
+                                                    <img
+                                                        src={`/storage/${subcategory.image}`}
+                                                        alt={subcategory.name}
+                                                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                                                        loading="lazy"
+                                                    />
+                                                ) : (
+                                                    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#be1e2d] to-[#9a1824]">
+                                                        <span className="text-white text-2xl sm:text-4xl md:text-6xl font-bold opacity-80">
+                                                            {subcategory.name?.charAt(0) ?? '?'}
+                                                        </span>
+                                                    </div>
+                                                )}
 
-                                            {/* Circular Overlay */}
-                                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-                                        </div>
-
-                                        {/* Subcategory Name Below */}
-                                        <div className="text-center">
-                                            <h3 className="text-xs sm:text-base md:text-lg font-bold text-gray-900 mb-1 group-hover:text-[#be1e2d] transition-colors">
-                                                {subcategory.name}
-                                            </h3>
-                                            <p className="text-[10px] sm:text-sm text-gray-500 mb-1 sm:mb-2">
-                                                {subcategory.mainCategory.name}
-                                            </p>
-                                            <div className="hidden sm:flex items-center justify-center gap-1 text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <span className="text-xs sm:text-sm">Explore</span>
-                                                <svg className="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
-                                                </svg>
+                                                {/* Circular Overlay */}
+                                                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
                                             </div>
-                                        </div>
-                                    </Link>
-                                ))}
+
+                                            {/* Subcategory Name Below */}
+                                            <div className="text-center">
+                                                <h3 className="text-xs sm:text-base md:text-lg font-bold text-gray-900 mb-1 group-hover:text-[#be1e2d] transition-colors">
+                                                    {subcategory.name}
+                                                </h3>
+                                                <p className="text-[10px] sm:text-sm text-gray-500 mb-1 sm:mb-2">
+                                                    {subcategory.mainCategory.name}
+                                                </p>
+                                                <div className="hidden sm:flex items-center justify-center gap-1 text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                    <span className="text-xs sm:text-sm">Explore</span>
+                                                    <svg className="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
+                                                    </svg>
+                                                </div>
+                                            </div>
+                                        </Link>
+                                    ))}
+                                </div>
                             </div>
 
                             {canScrollRightSubcategories && (
