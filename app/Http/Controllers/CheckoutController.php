@@ -113,7 +113,7 @@ class CheckoutController extends Controller
      */
     public function index(Request $request)
     {
-        // Get cart items (from DB if logged in, from session if guest)
+        // Get cart items (from DB if logged in, from session/guest cart if guest)
         if (auth()->check()) {
             $cartItems = Cart::with('product')
                 ->where('user_id', auth()->id())
@@ -136,11 +136,32 @@ class CheckoutController extends Controller
                     'size' => $item['size'] ?? null,
                 ];
             })->filter(fn($item) => $item['product'] !== null)->values();
+
+            if ($cartItems->isEmpty()) {
+                $cartItems = Cart::with('product')
+                    ->where('session_id', session()->getId())
+                    ->get()
+                    ->map(function ($item) {
+                        return [
+                            'id' => $item->id,
+                            'product' => $item->product,
+                            'quantity' => $item->quantity,
+                            'size' => $item->size,
+                        ];
+                    })
+                    ->filter(fn($item) => $item['product'] !== null)
+                    ->values();
+            }
         }
 
         // Redirect if cart is empty
         if ($cartItems->isEmpty()) {
             return redirect()->route('cart.index')->with('error', 'Your cart is empty');
+        }
+
+        // Guests must sign in before checkout
+        if (!auth()->check()) {
+            return redirect()->route('cart.index')->with('error', 'Please sign in to continue to checkout.');
         }
 
         // Redirect if any cart item is out of stock or exceeds available stock
@@ -163,6 +184,8 @@ class CheckoutController extends Controller
         if ($paymentMode === 'upi' && !empty($upiId)) {
             $upiUri = $this->buildUpiUri($upiId, $upiPayeeName, (float) $total, 'Avhira Order');
             $upiQrSvg = $this->generateQrSvg($upiUri);
+        } elseif ($paymentMode === 'upi') {
+            \Log::warning('UPI payment mode is active but UPI_ID is not configured. Check UPI_ID in .env and run php artisan config:clear && php artisan config:cache.');
         }
 
         return Inertia::render('Checkout/Index', [
